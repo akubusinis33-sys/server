@@ -49,28 +49,34 @@ jobs:
       - name: Generate launcher icons
         run: dart run flutter_launcher_icons
 
-      - name: Force Android compile SDK 36
+      - name: Force compile SDK 36 for all Android modules
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import re
 
-          paths = [
-              Path("android/app/build.gradle.kts"),
-              Path("android/app/build.gradle")
-          ]
+          root = Path("android")
 
-          found = False
+          files = list(root.rglob("build.gradle")) + list(root.rglob("build.gradle.kts"))
 
-          for path in paths:
-              if not path.exists():
-                  continue
+          cache = Path.home() / ".pub-cache" / "hosted" / "pub.dev"
 
-              lines = path.read_text().splitlines()
+          if cache.exists():
+              files += [
+                  p for p in cache.rglob("build.gradle*")
+                  if p.name in ("build.gradle", "build.gradle.kts")
+                  and "/android/" in p.as_posix()
+              ]
+
+          changed = []
+
+          for path in set(files):
+              content = path.read_text()
+              lines = content.splitlines()
               updated = []
 
               for line in lines:
-                  if re.match(r'^\s*compileSdk(?:Version)?\b', line):
+                  if re.match(r"^\s*compileSdk(?:Version)?\b", line):
                       indent = line[:len(line) - len(line.lstrip())]
 
                       if path.suffix == ".kts":
@@ -78,23 +84,28 @@ jobs:
                       else:
                           line = indent + "compileSdkVersion 36"
 
-                      found = True
+                      changed.append(str(path))
 
                   updated.append(line)
 
               path.write_text("\n".join(updated) + "\n")
 
-              if found:
-                  print("Configured:", path)
-                  break
+          print("Files configured for SDK 36:")
+          for path in changed:
+              print(path)
 
-          if not found:
-              raise SystemExit("ERROR: compileSdk declaration not found")
+          if not changed:
+              raise SystemExit("ERROR: No compileSdk declarations found")
           PY
 
-      - name: Verify compile SDK
+      - name: Verify Android SDK configuration
         run: |
-          grep -n "compileSdk" android/app/build.gradle*
+          echo "Installed SDK platforms:"
+          ls "$ANDROID_HOME/platforms"
+
+          echo "Compile SDK declarations:"
+          grep -Rn "compileSdk" android "$HOME/.pub-cache/hosted/pub.dev/file_picker-"*"/android" || true
+
           grep -q "android-36" <<< "$(ls "$ANDROID_HOME/platforms")"
 
       - name: Build release APK
