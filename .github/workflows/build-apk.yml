@@ -40,51 +40,6 @@ jobs:
       - name: Install Android SDK 36
         run: sdkmanager --install "platforms;android-36"
 
-      - name: Configure Android SDK 36
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          files = [
-              Path("android/app/build.gradle.kts"),
-              Path("android/app/build.gradle")
-          ]
-
-          for path in files:
-              if not path.exists():
-                  continue
-
-              content = path.read_text()
-
-              pattern = r'(?m)^([ \t]*compileSdk(?:Version)?)[ \t]*(?:=[ \t]*)?.*$'
-
-              def replace(match):
-                  key = match.group(1)
-                  if key.endswith("compileSdkVersion"):
-                      return key + " 36"
-                  return key + " = 36"
-
-              updated, count = re.subn(
-                  pattern,
-                  replace,
-                  content,
-                  count=1
-              )
-
-              if count:
-                  path.write_text(updated)
-                  print(f"Configured {path} to SDK 36")
-                  break
-          else:
-              raise SystemExit("ERROR: compileSdk configuration not found")
-          PY
-
-      - name: Verify Android SDK
-        run: |
-          grep -n "compileSdk" android/app/build.gradle*
-          test -d "$ANDROID_HOME/platforms/android-36"
-
       - name: Install dependencies
         run: flutter pub get
 
@@ -93,6 +48,54 @@ jobs:
 
       - name: Generate launcher icons
         run: dart run flutter_launcher_icons
+
+      - name: Force Android compile SDK 36
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          paths = [
+              Path("android/app/build.gradle.kts"),
+              Path("android/app/build.gradle")
+          ]
+
+          found = False
+
+          for path in paths:
+              if not path.exists():
+                  continue
+
+              lines = path.read_text().splitlines()
+              updated = []
+
+              for line in lines:
+                  if re.match(r'^\s*compileSdk(?:Version)?\b', line):
+                      indent = line[:len(line) - len(line.lstrip())]
+
+                      if path.suffix == ".kts":
+                          line = indent + "compileSdk = 36"
+                      else:
+                          line = indent + "compileSdkVersion 36"
+
+                      found = True
+
+                  updated.append(line)
+
+              path.write_text("\n".join(updated) + "\n")
+
+              if found:
+                  print("Configured:", path)
+                  break
+
+          if not found:
+              raise SystemExit("ERROR: compileSdk declaration not found")
+          PY
+
+      - name: Verify compile SDK
+        run: |
+          grep -n "compileSdk" android/app/build.gradle*
+          grep -q "android-36" <<< "$(ls "$ANDROID_HOME/platforms")"
 
       - name: Build release APK
         run: flutter build apk --release
