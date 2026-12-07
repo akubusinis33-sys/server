@@ -1,39 +1,93 @@
+
 name: Build GrokClone APK
+
 on:
   workflow_dispatch:
   push:
     branches: [ "main" ]
+
 permissions:
   contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
+
       - name: Generate Android platform project
         run: flutter create --platforms=android --project-name grokclone --org com.grokclone .
+
+      - name: Configure Android SDK 36
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          paths = [
+              Path("android/app/build.gradle.kts"),
+              Path("android/app/build.gradle")
+          ]
+
+          for path in paths:
+              if path.exists():
+                  content = path.read_text()
+
+                  if path.suffix == ".kts":
+                      content, count = re.subn(
+                          r'compileSdk\s*=\s*.*',
+                          'compileSdk = 36',
+                          content,
+                          count=1
+                      )
+                  else:
+                      content, count = re.subn(
+                          r'compileSdkVersion\s+.*|compileSdk\s+.*',
+                          'compileSdkVersion 36',
+                          content,
+                          count=1
+                      )
+
+                  if count == 0:
+                      raise SystemExit("compileSdk tidak ditemukan")
+
+                  path.write_text(content)
+                  print("compileSdk berhasil diatur ke 36")
+                  break
+          else:
+              raise SystemExit("File Gradle tidak ditemukan")
+          PY
+
       - name: Install dependencies
         run: flutter pub get
+
       - name: Patch Android manifest
         run: python3 tool/patch_android_manifest.py
+
       - name: Generate launcher icons
         run: dart run flutter_launcher_icons
+
       - name: Build release APK
         run: flutter build apk --release
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: GrokClone-release
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+          
