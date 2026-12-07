@@ -3,7 +3,7 @@
 const http = require('node:http');
 const https = require('node:https');
 
-const PORT = Number(process.env.SERVER_PORT || 0);
+const PORT = Number(process.env.SERVER_PORT || 3748);
 const DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY || 'sk-enrai-jfHMuZ3BWMA7RRmhHVmpKvjogxB89y4TsZjyCdaw';
 const ACCESS_TOKEN = process.env.API_ACCESS_TOKEN || '';
 const MAX_BODY_BYTES = 12 * 1024 * 1024;
@@ -115,7 +115,7 @@ const server = http.createServer(async (req, res) => {
   upstream.end(upstreamBody);
 });
 
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`[GrokClone API] ONLINE 0.0.0.0:${PORT}`);
+server.listen(PORT, '127.0.0.1', () => {
+  console.log(`[GrokClone API] ONLINE 127.0.0.1:${PORT}`);
   console.log(`[GrokClone API] Port allocation Pterodactyl: ${PORT}`);
 });
